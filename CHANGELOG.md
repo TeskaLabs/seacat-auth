@@ -3,6 +3,7 @@
 ## v28.37
 
 ### Fixes
+- Ensure tenant IDs are sorted alphabetically with `system` tenant as the last option (#617, v26.37-alpha8)
 - Fix the consistency of managed clients' read-only status (#615, v26.37-alpha7)
 - Extend invitation TTL to one week (#609, v26.37-alpha6)
 - Add role assignment option to credentials creation handler (#608, v26.37-alpha5)
@@ -15,6 +16,7 @@
 - Explicit audit logs for credentials updates (#601, v26.37-alpha1)
 
 ### Pre-releases
+- v26.37-alpha8
 - v26.37-alpha7
 - v26.37-alpha6
 - v26.37-alpha5
