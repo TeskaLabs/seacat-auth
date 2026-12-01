@@ -3,6 +3,7 @@
 ## v26.15
 
 ### Patches
+- Fix the consistency of managed clients' read-only status (v26.15.03)
 - Extend invitation TTL to one week (v26.15.02)
 - Upgrade dependencies (v26.15.02)
 - Exclude "custom" from ID token payload (v26.15.02)
@@ -40,6 +41,7 @@
 - Always include link in response if SMTP is not configured (#561, v26.15-alpha)
 
 ### Pre-releases
+- v26.15.03
 - v26.15.02
 - v26.15.01
 - v26.15-beta3
