@@ -3,6 +3,7 @@
 ## v26.15
 
 ### Patches
+- Ensure tenant IDs are sorted alphabetically with `system` tenant as the last option (v26.15.03)
 - Fix the consistency of managed clients' read-only status (v26.15.03)
 - Extend invitation TTL to one week (v26.15.02)
 - Upgrade dependencies (v26.15.02)
