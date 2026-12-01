@@ -13,6 +13,7 @@ L = logging.getLogger(__name__)
 
 class TenantService(asab.Service):
 	TenantIdPattern = "^[a-z][a-z0-9{}]{{2,31}}$"
+	SystemTenantId = "system"
 
 	def __init__(self, app, service_name="seacatauth.TenantService"):
 		super().__init__(app, service_name)
@@ -167,11 +168,16 @@ class TenantService(asab.Service):
 		return self.TenantProvider
 
 
-	async def get_tenants(self, credentials_id: str):
+	async def get_tenants(self, credentials_id: str) -> list:
+		"""
+		Get IDs of tenants assigned to the credentials, ordered alphabetically.
+		"""
 		# TODO: This has to be cached agressivelly
 		result = []
 		async for obj in self.TenantProvider.iterate_assigned(credentials_id):
 			result.append(obj["t"])
+		# Do not rely on the provider's ordering
+		result.sort()
 		return result
 
 
@@ -321,7 +327,9 @@ class TenantService(asab.Service):
 		"tenant:<tenant_name>" in scope requests access to a specific tenant
 		"tenant:*" in scope requests access to all the credentials' tenants
 		"tenant" in scope ensures at least one tenant is authorized. If no specific tenant is in scope,
-			user's last authorized tenant is requested.
+			user's last authorized tenant is requested. If there is none, the first of the user's tenants
+			in alphabetical order is requested. The "system" tenant is selected automatically
+			only if it is the user's only option.
 		"""
 		tenants = set()
 		user_tenants = await self.get_tenants(credential_id)
@@ -344,17 +352,24 @@ class TenantService(asab.Service):
 				raise exceptions.TenantAccessDeniedError(tenant, credential_id)
 
 		if len(tenants) == 0 and "tenant" in scope:
+			if not user_tenants:
+				raise exceptions.NoTenantsError(credential_id)
+
+			# The "system" tenant is the last resort; prefer any other tenant
+			candidates = [tenant for tenant in user_tenants if tenant != self.SystemTenantId]
+			if not candidates:
+				candidates = user_tenants
+
 			last_tenants = [
 				tenant
 				for tenant in (await self.LastActivityService.get_last_authorized_tenants(credential_id) or [])
-				if tenant in user_tenants
+				if tenant in candidates
 			]
 			if last_tenants:
 				tenants.add(last_tenants[0])
-			elif len(user_tenants) > 0:
-				tenants.add(user_tenants[0])
 			else:
-				raise exceptions.NoTenantsError(credential_id)
+				# `user_tenants` are ordered alphabetically
+				tenants.add(candidates[0])
 
 		return tenants
 
