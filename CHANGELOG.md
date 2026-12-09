@@ -3,6 +3,7 @@
 ## v28.37
 
 ### Fixes
+- Align OIDC client session expiration with the access token at SSO max age (#607, v26.37-alpha)
 - Exclude "custom" from ID token payload (#598, v26.37-alpha)
 
 ### Features
