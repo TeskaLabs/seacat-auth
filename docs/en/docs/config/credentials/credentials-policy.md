@@ -40,6 +40,11 @@ Their **policy** options are:
 - `allowed`: The field is allowed, but not required in this context.
 - `required`: The field is required in this context (and must not be empty).
 
+!!! note
+
+    The `email` field is always required: its `creation` and `registration` policies can only be set to `required`,
+    and an email address cannot be removed from existing credentials.
+
 The fields `email` and `phone` have an additional **context**: `editable_by`.
 Its **policy** options are:
 - `nobody`: The field is not editable, not even by a superuser.

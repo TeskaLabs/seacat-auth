@@ -40,6 +40,11 @@ Jejich **možnosti politiky** jsou:
 - `allowed`: Pole je povoleno, ale není povinné v tomto kontextu.
 - `required`: Pole je v tomto kontextu povinné (a nesmí být prázdné).
 
+!!! note
+
+    Pole `email` je vždy povinné: jeho politiky `creation` a `registration` lze nastavit pouze na `required`
+    a e-mailovou adresu nelze z existujících přihlašovacích údajů odstranit.
+
 Pole `email` a `phone` mají další **kontext**: `editable_by`.
 Jeho **možnosti politiky** jsou:
 - `nobody`: Pole není editovatelné, ani superuživateli.
