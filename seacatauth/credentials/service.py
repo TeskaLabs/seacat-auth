@@ -573,40 +573,27 @@ class CredentialsService(asab.Service):
 				"message": "Data does not comply with update policy",
 			}
 
-		# Validate that at least phone or email will be specified after update
 		current_dict = await provider.get(credentials_id)
 
 		if current_dict.get("__registration") is not None and update_dict.get("suspended") is False:
 			raise asab.exceptions.ValidationError(
 				"Cannot unsuspend credential whose registration has not been completed.")
 
-		if "email" in update_dict:
-			email_specified = update_dict["email"] is not None
-		elif "email" not in current_dict or current_dict["email"] is None:
-			email_specified = False
-		else:
-			email_specified = True
-
-		if "phone" in update_dict:
-			phone_specified = update_dict["phone"] is not None
-		elif "phone" not in current_dict or current_dict["phone"] is None:
-			phone_specified = False
-		else:
-			phone_specified = True
-
-		if (not email_specified) and (not phone_specified):
-			L.error("Update failed: Phone and email cannot both be empty", struct_data={
+		# Email cannot be explicitly unset.
+		# Existing credentials without email (e.g. phone-only) can still be updated otherwise.
+		if "email" in update_dict and not update_dict["email"]:
+			L.error("Update failed: Email cannot be empty", struct_data={
 				"provider_id": provider.ProviderID,
 				"cid": credentials_id,
 				"by": agent_cid,
 			})
 			AuditLogger.notice("Credentials update denied", struct_data={
 				"cid": credentials_id,
-				"reason": "phone and email both empty",
+				"reason": "email empty",
 			})
 			return {
 				"status": "FAILED",
-				"message": "Phone and email cannot both be empty",
+				"message": "Email cannot be empty",
 			}
 
 		if custom_data is not None:

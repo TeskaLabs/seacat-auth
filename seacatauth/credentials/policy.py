@@ -45,13 +45,14 @@ class CredentialsPolicy:
 			"email": {
 				"type": "object",
 				"default": {
-					"creation": "allowed",
+					"creation": "required",
 					"registration": "required",
 					"editable_by": "anybody",
 				},
 				"properties": {
-					"creation": {"$ref": "#/definitions/creation_options"},
-					"registration": {"$ref": "#/definitions/creation_options"},
+					# Email is always required
+					"creation": {"type": "string", "enum": ["required"], "default": "required"},
+					"registration": {"type": "string", "enum": ["required"], "default": "required"},
 					"editable_by": {"$ref": "#/definitions/edit_options"},
 				},
 			},
@@ -150,14 +151,6 @@ class CredentialsPolicy:
 
 	def validate_creation_data(self, creation_data: dict):
 		validated_data = self._validate_credentials_data(creation_data, self.CreationPolicy)
-		if validated_data is None:
-			return None
-		# At least one of (phone, email) must be specified
-		if not (validated_data.get("email") or validated_data.get("phone")):
-			L.error(
-				"Cannot create credentials: Phone or email must be specified",
-				struct_data={"credentials": validated_data})
-			return None
 		return validated_data
 
 
@@ -204,7 +197,7 @@ class CredentialsPolicy:
 					"field": field,
 				})
 				return None
-			if update_data.get("email") == "" and update_data.get("phone") == "":
-				L.error("Credentials update failed: Cannot unset both email and phone")
+			if field == "email" and not update_data["email"]:
+				L.error("Credentials update failed: Cannot unset email")
 				return None
 		return update_data
