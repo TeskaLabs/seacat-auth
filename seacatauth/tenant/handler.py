@@ -517,10 +517,12 @@ class TenantHandler(object):
 
 		response = {}
 		for cid in json_data:
-			tenants = set(await self.TenantService.get_tenants(cid))
+			tenants = await self.TenantService.get_tenants(cid)
 			if not authz.has_resource_access(ResourceId.ACCESS_ALL_TENANTS):
-				tenants.intersection_update(my_tenants)
-			response[cid] = list(tenants)
+				# Preserve ordering
+				my_tenants_set = set(my_tenants)
+				tenants = [tenant for tenant in tenants if tenant in my_tenants_set]
+			response[cid] = tenants
 
 		return asab.web.rest.json_response(request, response)
 

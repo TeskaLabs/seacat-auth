@@ -3,7 +3,12 @@
 ## v28.37
 
 ### Fixes
-- Align OIDC client session expiration with the access token at SSO max age (#607, v26.37-alpha)
+- Align OIDC client session expiration with the access token at SSO max age (#619, v26.37-alpha9)
+- Ensure tenant IDs are sorted alphabetically with `system` tenant as the last option (#617, v26.37-alpha8)
+- Fix the consistency of managed clients' read-only status (#615, v26.37-alpha7)
+- Extend invitation TTL to one week (#609, v26.37-alpha6)
+- Add role assignment option to credentials creation handler (#608, v26.37-alpha5)
+- Upgrade dependencies (#606, v26.37-alpha4)
 - Exclude "custom" from ID token payload (#598, v26.37-alpha)
 
 ### Features
@@ -12,6 +17,12 @@
 - Explicit audit logs for credentials updates (#601, v26.37-alpha1)
 
 ### Pre-releases
+- v26.37-alpha9
+- v26.37-alpha8
+- v26.37-alpha7
+- v26.37-alpha6
+- v26.37-alpha5
+- v26.37-alpha4
 - v26.37-alpha3
 - v26.37-alpha2
 - v26.37-alpha1
