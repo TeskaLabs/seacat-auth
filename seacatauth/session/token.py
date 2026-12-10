@@ -164,6 +164,34 @@ class SessionTokenService(asab.Service):
 			})
 
 
+	async def list_token_ids_by_session_id(self, session_id: str) -> list:
+		"""
+		List the (hashed) IDs of all of session's auth tokens.
+
+		The result can be later passed to `delete_tokens_by_ids`. This allows deleting exactly the tokens
+		that existed at a certain point in time, without touching tokens created afterwards.
+		"""
+		collection = self.StorageService.Database[self.SessionTokenCollection]
+		query_filter = {SessionTokenField.SessionId: bson.ObjectId(session_id)}
+		return [doc["_id"] async for doc in collection.find(query_filter, projection={"_id": 1})]
+
+
+	async def delete_tokens_by_ids(self, token_ids: typing.Iterable[bytes], session_id: str | None = None):
+		"""
+		Delete auth tokens by their (hashed) IDs
+		"""
+		token_ids = list(token_ids)
+		if not token_ids:
+			return
+		collection = self.StorageService.Database[self.SessionTokenCollection]
+		result = await collection.delete_many({"_id": {"$in": token_ids}})
+		if result.deleted_count > 0:
+			struct_data = {"count": result.deleted_count}
+			if session_id is not None:
+				struct_data["sid"] = session_id
+			AuditLogger.notice("Session tokens deleted", struct_data=struct_data)
+
+
 	async def delete_tokens_by_session_id(self, session_id: str):
 		"""
 		Delete all of session's auth tokens

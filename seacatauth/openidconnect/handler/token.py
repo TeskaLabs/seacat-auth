@@ -22,6 +22,27 @@ from ...models import const
 L = logging.getLogger(__name__)
 
 
+SESSION_UPDATE_MAX_ATTEMPTS = 3
+
+
+async def _retry_on_version_conflict(func, *args, **kwargs):
+	"""
+	Call an async session update function, retrying when a concurrent write bumps the session version.
+
+	The update functions re-read the session on every call, so a retry works with fresh data.
+	"""
+	for attempt in range(1, SESSION_UPDATE_MAX_ATTEMPTS + 1):
+		try:
+			return await func(*args, **kwargs)
+		except exceptions.SessionNotFoundError:
+			raise
+		except KeyError:
+			# Versioned upsertor raises KeyError on version mismatch
+			if attempt == SESSION_UPDATE_MAX_ATTEMPTS:
+				raise
+			L.info("Session was modified concurrently, retrying.", struct_data={"attempt": attempt})
+
+
 class TokenHandler(object):
 	"""
 	OAuth 2.0 Token request
@@ -270,13 +291,20 @@ class TokenHandler(object):
 			raise exceptions.ClientAuthenticationError(
 				"Client ID in token request does not match the one used in authorization request.")
 
-		# Delete the used refresh token and the current access token
-		await self.SessionService.TokenService.delete_tokens_by_session_id(session.SessionId)
+		# Remember the tokens that exist before the refresh.
+		# They are deleted only after the new tokens have been successfully issued, so that a failure
+		# (e.g. a concurrent session write) does not leave the client without any valid tokens.
+		token_service = self.SessionService.TokenService
+		old_token_ids = await token_service.list_token_ids_by_session_id(session.SessionId)
 
 		# Client can limit the session scope to a subset of the scope granted at authorization time
 		scope = form_data.get("scope")
 
 		response_payload = await self._refresh_session_and_issue_tokens(session, scope=scope)
+
+		# New tokens are issued. Delete the used refresh token and the previous access token.
+		# Tokens created in the meantime (by this or a concurrent request) are left untouched.
+		await token_service.delete_tokens_by_ids(old_token_ids, session_id=session.SessionId)
 
 		AuditLogger.notice("Token request granted.", struct_data={
 			"cid": session.Credentials.Id,
@@ -380,7 +408,8 @@ class TokenHandler(object):
 
 		# Extend the parent SSO session
 		if refresh_token_expires_at:
-			await self.SessionService.update_session_expiration(
+			await _retry_on_version_conflict(
+				self.SessionService.update_session_expiration,
 				session.Session.ParentSessionId, expires_at=refresh_token_expires_at)
 
 		# Refresh the client session.
@@ -389,7 +418,8 @@ class TokenHandler(object):
 		# the session is not deleted by the housekeeping task while its access token
 		# is still valid (which would cause "Access token points to a nonexistent session").
 		session_expires_at = refresh_token_expires_at or access_token_expires_at
-		session = await self.OpenIdConnectService.refresh_session(
+		session = await _retry_on_version_conflict(
+			self.OpenIdConnectService.refresh_session,
 			session, requested_scope=scope, expires_at=session_expires_at)
 
 		# Generate new tokens
