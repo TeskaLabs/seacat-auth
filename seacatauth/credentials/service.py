@@ -579,13 +579,9 @@ class CredentialsService(asab.Service):
 			raise asab.exceptions.ValidationError(
 				"Cannot unsuspend credential whose registration has not been completed.")
 
-		# Email is required and cannot be unset
-		if "email" in update_dict:
-			email_specified = bool(update_dict["email"])
-		else:
-			email_specified = bool(current_dict.get("email"))
-
-		if not email_specified:
+		# Email cannot be explicitly unset.
+		# Existing credentials without email (e.g. phone-only) can still be updated otherwise.
+		if "email" in update_dict and not update_dict["email"]:
 			L.error("Update failed: Email cannot be empty", struct_data={
 				"provider_id": provider.ProviderID,
 				"cid": credentials_id,
