@@ -3,6 +3,7 @@
 ## v28.37
 
 ### Fixes
+- Make the refresh token grant atomic: old tokens are deleted only after the new ones are issued, and session version conflicts are retried (#621, v26.37-alpha11)
 - Hard-set email policy to "required" (#620, v26.37-alpha10)
 - Align OIDC client session expiration with the access token at SSO max age (#619, v26.37-alpha9)
 - Ensure tenant IDs are sorted alphabetically with `system` tenant as the last option (#617, v26.37-alpha8)
