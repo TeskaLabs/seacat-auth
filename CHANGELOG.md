@@ -3,6 +3,7 @@
 ## v28.37
 
 ### Fixes
+- Hard-set email policy to "required" (#620, v26.37-alpha10)
 - Align OIDC client session expiration with the access token at SSO max age (#619, v26.37-alpha9)
 - Ensure tenant IDs are sorted alphabetically with `system` tenant as the last option (#617, v26.37-alpha8)
 - Fix the consistency of managed clients' read-only status (#615, v26.37-alpha7)
@@ -17,6 +18,7 @@
 - Explicit audit logs for credentials updates (#601, v26.37-alpha1)
 
 ### Pre-releases
+- v26.37-alpha10
 - v26.37-alpha9
 - v26.37-alpha8
 - v26.37-alpha7
