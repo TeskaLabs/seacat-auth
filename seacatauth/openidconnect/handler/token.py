@@ -383,9 +383,14 @@ class TokenHandler(object):
 			await self.SessionService.update_session_expiration(
 				session.Session.ParentSessionId, expires_at=refresh_token_expires_at)
 
-		# Refresh the client session
+		# Refresh the client session.
+		# At SSO max age the refresh token is not issued and refresh_token_expires_at is None.
+		# Align the client session expiration with the access token expiration so that
+		# the session is not deleted by the housekeeping task while its access token
+		# is still valid (which would cause "Access token points to a nonexistent session").
+		session_expires_at = refresh_token_expires_at or access_token_expires_at
 		session = await self.OpenIdConnectService.refresh_session(
-			session, requested_scope=scope, expires_at=refresh_token_expires_at)
+			session, requested_scope=scope, expires_at=session_expires_at)
 
 		# Generate new tokens
 		new_access_token = await self.OpenIdConnectService.create_access_token(
