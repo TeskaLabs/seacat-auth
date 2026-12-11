@@ -531,6 +531,7 @@ class OpenIdConnectService(asab.Service):
 		self,
 		session: Session,
 		expires_at: datetime.datetime,
+		generation: typing.Optional[str] = None,
 	) -> str:
 		"""
 		Create OAuth2 access token
@@ -538,6 +539,7 @@ class OpenIdConnectService(asab.Service):
 		Args:
 			session: Client session
 			expires_at: Token expiration time
+			generation: ID linking the tokens that are issued together (access and refresh token)
 
 		Returns:
 			Base64-encoded token value
@@ -548,6 +550,7 @@ class OpenIdConnectService(asab.Service):
 			session_id=session.SessionId,
 			expires_at=expires_at,
 			is_session_algorithmic=session.is_algorithmic(),
+			gen=generation,
 		)
 		return base64.urlsafe_b64encode(raw_value).decode("ascii")
 
@@ -556,6 +559,7 @@ class OpenIdConnectService(asab.Service):
 		self,
 		session: Session,
 		expires_at: datetime.datetime,
+		generation: typing.Optional[str] = None,
 	) -> str:
 		"""
 		Create OAuth2 refresh token
@@ -563,6 +567,7 @@ class OpenIdConnectService(asab.Service):
 		Args:
 			session: Client session
 			expires_at: Token expiration time
+			generation: ID linking the tokens that are issued together (access and refresh token)
 
 		Returns:
 			Base64-encoded token value
@@ -573,6 +578,7 @@ class OpenIdConnectService(asab.Service):
 			token_type=RefreshToken.TokenType,
 			session_id=session.SessionId,
 			expires_at=expires_at,
+			gen=generation,
 		)
 		return base64.urlsafe_b64encode(raw_value).decode("ascii")
 
@@ -647,6 +653,18 @@ class OpenIdConnectService(asab.Service):
 		"""
 		Retrieve session by its refresh token.
 		"""
+		session, _ = await self.get_session_and_generation_by_refresh_token(token_value)
+		return session
+
+
+	async def get_session_and_generation_by_refresh_token(
+		self, token_value: str
+	) -> typing.Tuple[Session, typing.Optional[str]]:
+		"""
+		Retrieve session by its refresh token, together with the generation ID of the token.
+
+		The generation is None for tokens issued before generations were introduced.
+		"""
 		try:
 			token_bytes = base64.urlsafe_b64decode(token_value.encode("ascii"))
 		except binascii.Error as e:
@@ -670,7 +688,7 @@ class OpenIdConnectService(asab.Service):
 			await self.TokenService.delete(token_bytes)
 			raise exceptions.SessionNotFoundError("Refresh token points to a nonexistent session")
 
-		return session
+		return session, token_data.get("gen")
 
 
 	async def delete_authorization_code(self, code: str):
