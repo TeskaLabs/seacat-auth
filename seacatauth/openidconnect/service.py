@@ -168,10 +168,15 @@ class OpenIdConnectService(asab.Service):
 			redirect_uri=session.OAuth2.RedirectUri,
 		)
 
-		if expires_at:
-			session_builders.append(((Session.FN.Session.Expiration, expires_at),))
-
-		session = await self.SessionService.update_session(session.SessionId, session_builders)
+		# The expiration is only extended (never shortened) and capped by the SSO session's maximum expiration.
+		# This is evaluated against the stored value at write time, so retries after a concurrent
+		# write cannot apply a stale, earlier expiration.
+		session = await self.SessionService.update_session(
+			session.SessionId,
+			session_builders,
+			extend_expiration_to=expires_at,
+			expiration_cap=root_session.Session.MaxExpiration,
+		)
 
 		return session
 

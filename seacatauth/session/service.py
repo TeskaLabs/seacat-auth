@@ -250,7 +250,25 @@ class SessionService(asab.Service):
 		return await self.get(session_id)
 
 
-	async def update_session(self, session_id: str, session_builders: list):
+	async def update_session(
+		self,
+		session_id: str,
+		session_builders: list,
+		extend_expiration_to: typing.Optional[datetime.datetime] = None,
+		expiration_cap: typing.Optional[datetime.datetime] = None,
+	):
+		"""
+		Update the session fields.
+
+		Args:
+			session_id: Session ID
+			session_builders: Session builders with the fields to set
+			extend_expiration_to: Proposed new session expiration. The expiration is never shortened:
+				the later of the stored and the proposed value is used. The stored value is read
+				in the same versioned read as the write, so a retry after a version conflict
+				cannot overwrite a later expiration set by a concurrent writer.
+			expiration_cap: The proposed expiration is not allowed to exceed this time (maximum age).
+		"""
 		if isinstance(session_id, str):
 			session_id = bson.ObjectId(session_id)
 		session_dict = await self.StorageService.get(self.SessionCollection, session_id)
@@ -269,11 +287,25 @@ class SessionService(asab.Service):
 				else:
 					upsertor.set(key, value, encrypt=(key in Session.EncryptedAttributes))
 
+		if extend_expiration_to is not None:
+			new_expiration = extend_expiration_to
+			if expiration_cap is not None:
+				new_expiration = min(new_expiration, expiration_cap)
+			stored_expiration = session_dict.get(Session.FN.Session.Expiration)
+			if stored_expiration is not None:
+				new_expiration = max(new_expiration, stored_expiration)
+			upsertor.set(Session.FN.Session.Expiration, new_expiration)
+
 		await upsertor.execute(event_type=EventTypes.SESSION_UPDATED)
 		return await self.get(session_id)
 
 
 	async def update_session_expiration(self, session_id: str, expires_at: datetime.datetime):
+		"""
+		Extend the session expiration to `expires_at`.
+
+		The expiration is never shortened and never exceeds the session's maximum expiration.
+		"""
 		assert expires_at is not None
 		if isinstance(session_id, str):
 			session_id = bson.ObjectId(session_id)
@@ -284,7 +316,14 @@ class SessionService(asab.Service):
 			obj_id=session_id,
 			version=session_dict["_v"],
 		)
-		upsertor.set(Session.FN.Session.Expiration, expires_at)
+		new_expiration = expires_at
+		max_expiration = session_dict.get(Session.FN.Session.MaxExpiration)
+		if max_expiration is not None:
+			new_expiration = min(new_expiration, max_expiration)
+		stored_expiration = session_dict.get(Session.FN.Session.Expiration)
+		if stored_expiration is not None:
+			new_expiration = max(new_expiration, stored_expiration)
+		upsertor.set(Session.FN.Session.Expiration, new_expiration)
 		await upsertor.execute(event_type=EventTypes.SESSION_UPDATED)
 
 		AuditLogger.notice("Session expiration updated", struct_data={
