@@ -17,9 +17,31 @@ from ... import exceptions, AuditLogger
 from ... import generic
 from . import schema
 from ...models import const
+from ...session.token import generate_token_generation_id
 
 
 L = logging.getLogger(__name__)
+
+
+SESSION_UPDATE_MAX_ATTEMPTS = 3
+
+
+async def _retry_on_version_conflict(func, *args, **kwargs):
+	"""
+	Call an async session update function, retrying when a concurrent write bumps the session version.
+
+	The update functions re-read the session on every call, so a retry works with fresh data.
+	"""
+	for attempt in range(1, SESSION_UPDATE_MAX_ATTEMPTS + 1):
+		try:
+			return await func(*args, **kwargs)
+		except exceptions.SessionNotFoundError:
+			raise
+		except KeyError:
+			# Versioned upsertor raises KeyError on version mismatch
+			if attempt == SESSION_UPDATE_MAX_ATTEMPTS:
+				raise
+			L.info("Session was modified concurrently, retrying.", struct_data={"attempt": attempt})
 
 
 class TokenHandler(object):
@@ -244,7 +266,7 @@ class TokenHandler(object):
 
 		# Get session by refresh token
 		try:
-			session = await self._get_session_by_refresh_token(request)
+			session, token_generation = await self._get_session_and_generation_by_refresh_token(request)
 
 		except (exceptions.SessionNotFoundError, KeyError):
 			AuditLogger.notice(
@@ -270,13 +292,16 @@ class TokenHandler(object):
 			raise exceptions.ClientAuthenticationError(
 				"Client ID in token request does not match the one used in authorization request.")
 
-		# Delete the used refresh token and the current access token
-		await self.SessionService.TokenService.delete_tokens_by_session_id(session.SessionId)
-
 		# Client can limit the session scope to a subset of the scope granted at authorization time
 		scope = form_data.get("scope")
 
 		response_payload = await self._refresh_session_and_issue_tokens(session, scope=scope)
+
+		# New tokens are issued. Delete the used refresh token and the access token issued with it.
+		# Deletion is bound to the generation of the consumed refresh token, so it cannot remove tokens
+		# issued by a concurrent refresh, and it happens only after successful issuance, so a failed
+		# refresh leaves the old tokens valid and the request retryable.
+		await self.SessionService.TokenService.delete_tokens_by_generation(session.SessionId, token_generation)
 
 		AuditLogger.notice("Token request granted.", struct_data={
 			"cid": session.Credentials.Id,
@@ -380,7 +405,8 @@ class TokenHandler(object):
 
 		# Extend the parent SSO session
 		if refresh_token_expires_at:
-			await self.SessionService.update_session_expiration(
+			await _retry_on_version_conflict(
+				self.SessionService.update_session_expiration,
 				session.Session.ParentSessionId, expires_at=refresh_token_expires_at)
 
 		# Refresh the client session.
@@ -389,12 +415,15 @@ class TokenHandler(object):
 		# the session is not deleted by the housekeeping task while its access token
 		# is still valid (which would cause "Access token points to a nonexistent session").
 		session_expires_at = refresh_token_expires_at or access_token_expires_at
-		session = await self.OpenIdConnectService.refresh_session(
+		session = await _retry_on_version_conflict(
+			self.OpenIdConnectService.refresh_session,
 			session, requested_scope=scope, expires_at=session_expires_at)
 
-		# Generate new tokens
+		# Generate new tokens. They share a generation ID, which allows deleting
+		# exactly this pair when it is consumed by the next refresh.
+		generation = generate_token_generation_id()
 		new_access_token = await self.OpenIdConnectService.create_access_token(
-			session, expires_at=access_token_expires_at)
+			session, expires_at=access_token_expires_at, generation=generation)
 		new_id_token = await self.OpenIdConnectService.issue_id_token(session, access_token_expires_at)
 
 		response_payload = {
@@ -407,7 +436,7 @@ class TokenHandler(object):
 
 		if refresh_token_expires_at:
 			new_refresh_token = await self.OpenIdConnectService.create_refresh_token(
-				session, expires_at=refresh_token_expires_at)
+				session, expires_at=refresh_token_expires_at, generation=generation)
 			response_payload["refresh_token"] = new_refresh_token
 
 		return response_payload
@@ -443,18 +472,19 @@ class TokenHandler(object):
 		return session
 
 
-	async def _get_session_by_refresh_token(self, request):
+	async def _get_session_and_generation_by_refresh_token(self, request):
 		form_data = await request.post()
 		refresh_token = form_data.get("refresh_token")
 		if not refresh_token:
 			raise asab.exceptions.ValidationError("No refresh token in request.")
 
 		# Locate the session
-		session = await self.OpenIdConnectService.get_session_by_refresh_token(refresh_token)
+		session, generation = await self.OpenIdConnectService.get_session_and_generation_by_refresh_token(
+			refresh_token)
 
 		# TODO: If possible, verify that the Refresh Token has not been previously used.
 
-		return session
+		return session, generation
 
 
 	@asab.web.rest.json_schema_handler(schema.TOKEN_REVOKE)

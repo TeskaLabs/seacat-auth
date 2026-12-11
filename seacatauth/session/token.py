@@ -21,6 +21,7 @@ class SessionTokenField:
 	ExpiresAt = "exp"
 	CodeChallenge = "cc"
 	CodeChallengeMethod = "ccm"
+	Generation = "gen"
 	Version = "_v"
 
 
@@ -164,6 +165,31 @@ class SessionTokenService(asab.Service):
 			})
 
 
+	async def delete_tokens_by_generation(self, session_id: str, generation: typing.Optional[str]):
+		"""
+		Delete the auth tokens of one token generation of the session.
+
+		Tokens issued together (access token + refresh token) share a generation ID.
+		Deleting by generation removes only the tokens consumed by a refresh and cannot touch tokens
+		issued by a concurrent refresh, regardless of when they were created.
+
+		Tokens issued before generations were introduced have no generation.
+		They are matched when `generation` is None.
+		"""
+		collection = self.StorageService.Database[self.SessionTokenCollection]
+		query_filter = {SessionTokenField.SessionId: bson.ObjectId(session_id)}
+		if generation is None:
+			query_filter[SessionTokenField.Generation] = {"$exists": False}
+		else:
+			query_filter[SessionTokenField.Generation] = generation
+		result = await collection.delete_many(query_filter)
+		if result.deleted_count > 0:
+			AuditLogger.notice("Session tokens deleted", struct_data={
+				"sid": session_id,
+				"count": result.deleted_count,
+			})
+
+
 	async def delete_tokens_by_session_id(self, session_id: str):
 		"""
 		Delete all of session's auth tokens
@@ -187,6 +213,13 @@ def _is_token_valid(token_data: dict):
 
 def _hash_token(token: bytes):
 	return hashlib.sha256(token).digest()
+
+
+def generate_token_generation_id() -> str:
+	"""
+	Generate an ID that links the tokens issued together in one (re)authorization
+	"""
+	return secrets.token_urlsafe(12)
 
 
 def _generate_token(token_length: int):
